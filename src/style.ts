@@ -1,0 +1,68 @@
+// Every constant the piece is built from, in one place. The numbers come from
+// the tutorial the style is reconstructed from; see README section 3.
+
+export const APP_VERSION = '0.1.0';
+
+export const BPM = 72;
+export const BEATS_PER_BAR = 4;
+export const BAR_SECONDS = (60 / BPM) * BEATS_PER_BAR; // 3.333...
+export const BARS_PER_CHORD = 4;
+export const CHORDS_PER_CYCLE = 4;
+export const CYCLE_BARS = BARS_PER_CHORD * CHORDS_PER_CYCLE; // 16
+export const SECTION_CYCLES = 2;
+export const SECTION_BARS = CYCLE_BARS * SECTION_CYCLES; // 32
+
+// Musical horizon: how far ahead of the playhead the generator writes.
+export const MUSICAL_HORIZON_BARS = 32;
+export const REFILL_BLOCK_BARS = 8;
+
+// Scheduling horizon: how far ahead of the clock the transport hands events to voices.
+export const SCHEDULING_HORIZON_SECONDS = 1.2;
+export const TICK_MS = 200;
+
+// Harmonic bed. Attack 5 s, decay 5 s, release 6 s, low sustain: the tutorial's
+// pad envelope. The filter LFO is free-running and unipolar at four bars; the
+// wavetable LFO is free-running and bipolar at one to two bars.
+export const PAD = {
+  attack: 5,
+  decay: 5,
+  sustain: 0.18,
+  release: 6,
+  cutoffLfoBars: 4,
+  wavetableLfoBars: [1, 2] as const,
+  cutoffHz: [380, 720] as const,
+  cutoffDepthHz: [280, 620] as const,
+  filterQ: 0.9,
+  unison: 3,
+  unisonDetuneCents: 7,
+  level: 0.17,
+  busLowpassHz: 2700,
+  brightnessHz: [1250, 2600] as const,
+  sectionRampSeconds: 8,
+  // The two wavetables the tutorial crossfades: a dark woolly one in the low
+  // mids, and a glassy one above it. Web Audio cannot morph a wavetable, so
+  // these are two PeriodicWaves with the position crossfaded.
+  partialsDark: [1, 0.42, 0.16, 0.08, 0.04, 0.02, 0.01] as const,
+  partialsGlassy: [1, 0.06, 0.5, 0.03, 0.34, 0.02, 0.22, 0.01] as const,
+  flanger: { delayMs: 4.2, depthMs: 1.6, rateHz: 0.07, feedback: 0.45, wet: 0.35 },
+};
+
+// One large reverb across every layer, used as an insert: a per-layer send and
+// a per-layer dry gain into one shared engine (README 4.4).
+export const REVERB = {
+  linesMs: [29.7, 37.1, 41.1, 43.7, 47.3, 53.9, 59.3, 67.1] as const,
+  decaySeconds: [8, 12] as const,
+  dampingHz: [3200, 5600] as const,
+  preDelayMs: [40, 90] as const,
+  modulationHz: [0.03, 0.09] as const,
+  modulationDepthMs: 0.7,
+  lengthJitter: 0.05,
+  send: 0.62,
+  dry: 0.55,
+  wetTrim: 0.75,
+};
+
+export const MIX = {
+  master: 0.85,
+  limiterThresholdDb: -2,
+};

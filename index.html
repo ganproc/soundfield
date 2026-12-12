@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Soundfield</title>
+    <meta name="description" content="A seeded ambient soundfield, generated as it plays." />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body data-playing="false">
+    <main>
+      <header>
+        <h1>Soundfield</h1>
+        <p class="tag">Press generate. A piece that has not been heard before, written ahead of the playhead as it plays.</p>
+      </header>
+
+      <section class="controls">
+        <button id="generate" class="primary" type="button">Generate</button>
+        <button id="stop" type="button" disabled>Stop</button>
+      </section>
+
+      <section class="seed">
+        <label for="seed">Seed</label>
+        <div class="seed-row">
+          <input
+            id="seed"
+            type="text"
+            inputmode="latin"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            placeholder="press generate"
+            aria-describedby="seed-hint"
+          />
+          <button id="copy" type="button">Copy</button>
+        </div>
+        <p id="seed-hint" class="hint">Eight characters. Type one back in and press Generate to hear that piece again.</p>
+      </section>
+
+      <section class="meter-row">
+        <div class="meter" role="img" aria-label="Output level"><div id="meter-fill"></div></div>
+        <span id="meter-value">-inf dB</span>
+      </section>
+
+      <p id="status">idle</p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
