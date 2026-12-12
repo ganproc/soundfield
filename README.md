@@ -24,7 +24,7 @@ The only inputs are Generate and the seed field. There is no other control.
 
 ## 2. Dependencies
 
-Three packages. `tone` is the only runtime dependency; `vite` and `typescript` are build-time only. Nothing is added without the repository owner's explicit approval, and a dependency change is proposed in its own pull request using the table format below.
+Three packages. `tone` is the only runtime dependency; `vite` and `typescript` are build-time only. These three were approved by the repository owner on 13 December 2026, together with his answers to the open questions at the end of this plan. Nothing else is added without the same approval, and a dependency change is proposed in its own pull request using the table format below.
 
 | Package | Scope | Why it is needed | Alternative |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ No CSS framework, no UI library, no state manager, no audio helper library, no t
 
 ## 3. The sound
 
-Fixed constants for every seed: 72 BPM, F sharp minor, one chord or bass note per four bars. All four layers share one large reverb, used as an insert rather than a send.
+Fixed constants for every seed: 72 BPM, four beats to the bar, one chord or bass note per four bars, and a minor mode. The key, the mode and the chord progression are drawn from the seed rather than fixed, so every run is new music in the same style. F sharp minor with F#m, E, D, E is the tutorial's own example, not a constant. All four layers share one large reverb, used as an insert rather than a send.
 
 ### 3.1 Sub bass drone
 
@@ -47,7 +47,7 @@ The foundation. A low, nearly static bass that reads as architecture rather than
 | Parameter | Value |
 | --- | --- |
 | Source | sine or triangle, gently saturated, lowpass filtered |
-| Progression | F#1, E1, D1, E1, one note per 4 bars |
+| Progression | the drawn progression's roots, an octave or two below the pad, one note per 4 bars |
 | Attack | 7 to 8 s |
 | Decay | about equal to the attack |
 | Sustain | slightly reduced |
@@ -73,7 +73,7 @@ Width and suspension. Two or three pads doing different jobs: one dark and wooll
 | Cutoff LFO | free-running, unipolar, 4 bars |
 | Granular layer | sample pitched up one octave, looped |
 | Effects | poly flanger, then the shared reverb |
-| Harmony | F#m, E, D, E, one chord per 4 bars, voiced by transposing the bass notes up |
+| Harmony | the drawn progression, one chord per 4 bars, voiced by transposing the bass notes up, every added pitch in key |
 | Bus EQ | dark; lowpass or EQ corner around 2700 Hz |
 
 **What breaks it:** audible chord events. Long attacks and near-zero chord performance let the listener sit inside the harmony instead of being walked through it. A bright pad bus undoes the fog; 2700 Hz is the number that keeps it dark. LFO depth fails both ways: too deep wobbles like a synth patch, too shallow sounds like a frozen sample.
@@ -151,7 +151,7 @@ Nothing is generated at the moment it is heard except the first bars, which are 
 
 One reverb engine for the whole piece, with a per-layer send gain and a per-layer dry gain. That reproduces the tutorial's insert-on-every-layer behaviour, keeps one coherent space, and costs far less than four reverbs.
 
-The primary build is a feedback delay network: 8 to 16 delay lines, Hadamard mixing, a damping lowpass in each loop, delay lengths modulated by a slow LFO, 8 to 12 s decay, 40 to 90 ms pre-delay. Convolution with a generated impulse stays available behind the same interface for cases where the tail matters more than the CPU: a 10 s impulse at 48 kHz is 480,000 taps, and the previous render of this style took 105 s for 120 s of audio. The FDN is cheaper and can be modulated, which convolution cannot.
+The primary build is a feedback delay network: 8 delay lines, a damping lowpass in each loop, delay lengths modulated by a slow LFO, 8 to 12 s decay, 40 to 90 ms pre-delay. The mixing is a lossy neighbour matrix rather than a Hadamard one: each line feeds itself and two neighbours, and the weights sum to one, which keeps the spectral radius at or below the per-line decay gain, so the network cannot run away. A Hadamard FDN was built first and is unstable inside a Web Audio graph: an isolated eight-line network fed 1.5 s of tone grew by six orders of magnitude in ten seconds, while the same network with a diagonal matrix decayed as predicted, and a sample-accurate simulation of the Hadamard version decays correctly. The matrix is the one thing in this section that is not what the tutorial does. Convolution with a generated impulse stays available behind the same interface for cases where the tail matters more than the CPU: a 10 s impulse at 48 kHz is 480,000 taps, and the previous render of this style took 105 s for 120 s of audio. The FDN is cheaper and can be modulated, which convolution cannot.
 
 This is the weakest match in the build and the element to audition first. An FDN has its own density signature; it will land in the family, not identical.
 
@@ -161,7 +161,7 @@ Width comes from the engine, not the voices: decorrelated left and right, from a
 
 One seeded PRNG (mulberry32) threaded through every random decision: note placement, LFO phase offsets, grain positions, bed modulation, drift amounts. The seed is a short string, shown on the page and accepted in the same field.
 
-The score is a pure function of the seed and the bar index, so the same seed always produces the same music. Identical audio additionally requires the same app version and browser build, because Web Audio's own noise sources and Tone's internal randomness cannot be seeded. The mitigation is to use no built-in noise for anything audible: beds come from seeded buffers, the impulse from the seeded PRNG, grain positions from the PRNG. Recorded metadata names the seed, the app version and the browser build.
+The score is a pure function of the seed and the bar index, so the same seed always produces the same music. Identical audio additionally requires the same app version and browser build, because Web Audio's own noise sources and Tone's internal randomness cannot be seeded. The mitigation is to use no built-in noise for anything audible: beds come from seeded buffers, the impulse from the seeded PRNG, grain positions from the PRNG. This is the owner's answer to open question 1, below: a seed must reproduce the same sound on any machine, not only in the browser that made it. Every noise source in the build comes from the seeded PRNG, and no Web Audio noise node is used anywhere in the graph. Recorded metadata names the seed, the app version and the browser build.
 
 ### 4.6 Modules
 
@@ -179,6 +179,12 @@ The score is a pure function of the seed and the bar index, so the same seed alw
 
 Data flow: `seed + bar index -> generator -> score stream -> transport -> voices -> master bus and reverb -> output`, with `session/` capturing the same stream.
 
+### 4.7 Notes from M1
+
+- The pad's granular layer is deferred to M3. It needs a seeded bed buffer, which is the signal environment's material, and there is no sample library by policy.
+- A pad voice's filter must not be parked at 0 Hz while a signal drives it. A biquad at frequency 0 is a marginally stable integrator and it runs away; the cutoff LFO adds to a base cutoff instead of supplying it. The same trap applies to the bass and lead layers.
+- M1 plays quietly: about -35 dB RMS against a -2 dB limiter. The level is a separate pass rather than a bug, and it is reviewed on its own.
+
 ---
 
 ## 5. Milestones
@@ -187,7 +193,7 @@ Smallest first. Each one ends in something that can be heard and judged, and eac
 
 | Milestone | Deliverable | Pass condition |
 | --- | --- | --- |
-| **M1** | The harmonic bed alone: one pad with the tutorial's envelopes and LFOs, the reverb engine, the 2700 Hz bus corner, and a generator that writes one section that is not a loop. Generate button, seed on screen. No bass, no detail layer, no lead. | Ten minutes of listening with no repeated cycle and no audible seam at a refill; two different seeds sound clearly different; the same seed reproduces the same progression and drift; the page can be left playing. The judgement call: the pad and reverb on their own are worth leaving on. If they are not, nothing downstream fixes it. |
+| **M1** | The harmonic bed alone: one pad with the tutorial's envelopes and LFOs, the reverb engine, the 2700 Hz bus corner, and a generator that draws its own key, mode and progression and writes ahead of the playhead without repeating. Generate button, seed on screen and reproducible. No bass, no detail layer, no lead. | Ten minutes of listening with no repeated cycle and no audible seam at a refill; two different seeds sound clearly different; the same seed reproduces the same progression and drift; the page can be left playing. The judgement call: the pad and reverb on their own are worth leaving on. If they are not, nothing downstream fixes it. |
 | **M2** | Sub bass layer: two overlapping voices, F#1, E1, D1, E1, 7 to 8 s attack, 8 s release, free-running filter LFO. | The bass is felt rather than heard, no pumping or gap at note changes, no level fight with the pad bus. |
 | **M3** | Signal environment: a generated bed through granular scatter, bitcrush, high shelf and low cut, at a level just under conscious attention. | Muting the layer makes the piece sound dead, and nothing inside it can be identified. |
 | **M4** | Lead pad: saw plus compressed sine, the 0.075 Hz and 0.5 Hz LFOs, delay, sparse notes on a one-bar grid. | It adds weight above the fog without becoming a melody, and no single note is foregrounded. |
@@ -211,8 +217,8 @@ Style presets as data, MIDI export and batch generation are deliberately outside
 
 Each of these changes what gets built, not only how it is configured.
 
-1. **Reproduction target.** Must a seed reproduce the same sound on the same browser build only, or on any machine and browser? Cross-machine reproduction constrains the grain scheduler and the reverb to arithmetic that is identical everywhere, and it changes M1's determinism test.
-2. **Style scope.** Is every seed in F sharp minor with the F#m, E, D, E progression, or does a seed draw its own key and scale? The second makes the harmony parameterised from M1 instead of hard-coded.
+1. **Reproduction target.** Must a seed reproduce the same sound on the same browser build only, or on any machine and browser? Cross-machine reproduction constrains the grain scheduler and the reverb to arithmetic that is identical everywhere, and it changes M1's determinism test. **Answered 13 December 2026: on any machine.**
+2. **Style scope.** Is every seed in F sharp minor with the F#m, E, D, E progression, or does a seed draw its own key and scale? The second makes the harmony parameterised from M1 instead of hard-coded. **Answered 13 December 2026: a seed draws its own key and progression, so every run sounds different and new.**
 3. **Sound material.** Generated beds only, or a drop-in folder for the owner's own recordings? This decides the licensing surface and whether M3 has a file input.
 4. **Large-scale events.** The low bass drop that recurs roughly every 64 bars in the reference material: present in the first build, or left out? It changes the section planner in M5.
 5. **Recording format.** A lossless capture of the live graph, or a deterministic offline render of the seed that can be regenerated later? The first is simpler and captures exactly what was heard; the second is reproducible on another machine.

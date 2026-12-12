@@ -1,0 +1,21 @@
+{
+  "name": "soundfield",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Seeded, continuously generated ambient soundfield in the browser",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "test": "tsc -p tsconfig.test.json && node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "tone": "15.1.22"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "8.4.2"
+  }
+}
