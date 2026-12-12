@@ -217,8 +217,8 @@ Style presets as data, MIDI export and batch generation are deliberately outside
 
 Each of these changes what gets built, not only how it is configured.
 
-1. **Reproduction target. Answered 13 December 2026: on any machine.** Must a seed reproduce the same sound on the same browser build only, or on any machine and browser? Cross-machine reproduction constrains the grain scheduler and the reverb to arithmetic that is identical everywhere, and it changes M1's determinism test.
-2. **Style scope. Answered 13 December 2026: a seed draws its own key and progression.** Each run generates new chords and sounds different and new, inside a minor-leaning grammar. Is every seed in F sharp minor with the F#m, E, D, E progression, or does a seed draw its own key and scale? The second makes the harmony parameterised from M1 instead of hard-coded.
+1. **Reproduction target.** Must a seed reproduce the same sound on the same browser build only, or on any machine and browser? Cross-machine reproduction constrains the grain scheduler and the reverb to arithmetic that is identical everywhere, and it changes M1's determinism test. **Answered 13 December 2026: on any machine.**
+2. **Style scope.** Is every seed in F sharp minor with the F#m, E, D, E progression, or does a seed draw its own key and scale? The second makes the harmony parameterised from M1 instead of hard-coded. **Answered 13 December 2026: a seed draws its own key and progression, so every run sounds different and new.**
 3. **Sound material.** Generated beds only, or a drop-in folder for the owner's own recordings? This decides the licensing surface and whether M3 has a file input.
 4. **Large-scale events.** The low bass drop that recurs roughly every 64 bars in the reference material: present in the first build, or left out? It changes the section planner in M5.
 5. **Recording format.** A lossless capture of the live graph, or a deterministic offline render of the seed that can be regenerated later? The first is simpler and captures exactly what was heard; the second is reproducible on another machine.
