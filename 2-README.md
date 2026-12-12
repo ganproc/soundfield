@@ -1,0 +1,220 @@
+# Soundfield
+
+A web app that generates a continuous ambient soundfield from a seed. One button draws a new seed, shows it on the page, and starts playing immediately. The piece is generated ahead of the playhead and never repeats inside a session.
+
+---
+
+## 1. What this is
+
+A single page in the browser. Pressing Generate draws a new seed and starts a piece that has no fixed form: the generator writes roughly thirty-two bars in front of the playhead and refills the stream as playback advances, so a session has no end and does not loop. The seed is displayed and can be typed back in to reproduce the same soundfield.
+
+The sound follows the four-layer model in section 3, reconstructed from a public tutorial that reverse-engineers the Obsidian Soundfields style. The tutorial's numbers are kept as stated.
+
+The only inputs are Generate and the seed field. There is no other control.
+
+**What it is not:**
+
+- Not a DAW. No timeline, no piano roll, no automation lanes, no per-note editing.
+- Not an editor. The piece is not steered, mixed or rearranged while it plays.
+- Not a sample library. No bundled field recordings, no preset packs, no downloads of third-party audio.
+- Not a track finisher. Recording the stream exists (M6). Mastering, arrangement surgery and release prep do not.
+- Not a batch renderer. Generating many candidates at once is outside the first build.
+
+---
+
+## 2. Dependencies
+
+Three packages. `tone` is the only runtime dependency; `vite` and `typescript` are build-time only. Nothing is added without the repository owner's explicit approval, and a dependency change is proposed in its own pull request using the table format below.
+
+| Package | Scope | Why it is needed | Alternative |
+| --- | --- | --- | --- |
+| `tone` | runtime | The audio graph and the scheduling clock: oscillators, `PeriodicWave` wrappers, `GrainPlayer`, `BitCrusher`, `FeedbackDelay`, `MultibandCompressor`, `Limiter`, transport time. It is the layer the whole synthesis section is written against. | Raw Web Audio API. No dependency, but every node above plus the scheduling clock and the envelope handling is written and maintained in this repository instead. |
+| `vite` | build and dev | Dev server with hot reload, and the static production build. Single bundler, no config beyond the defaults. | `esbuild` alone, or no bundler at all with native ES modules and a hand-written dev server. |
+| `typescript` | build and type check | Type checking across the score and synthesis seam, where a mismatched event shape is a silent audio bug. Tone ships its own types. | Plain JavaScript. No type checking, and the score contract becomes documentation only. |
+
+No CSS framework, no UI library, no state manager, no audio helper library, no test framework. Tests run on Node's built-in test runner against the compiled output, and recording uses the browser's own `MediaRecorder` or an `AudioWorklet` capture node, so neither pulls in a package.
+
+---
+
+## 3. The sound
+
+Fixed constants for every seed: 72 BPM, F sharp minor, one chord or bass note per four bars. All four layers share one large reverb, used as an insert rather than a send.
+
+### 3.1 Sub bass drone
+
+The foundation. A low, nearly static bass that reads as architecture rather than rhythm.
+
+| Parameter | Value |
+| --- | --- |
+| Source | sine or triangle, gently saturated, lowpass filtered |
+| Progression | F#1, E1, D1, E1, one note per 4 bars |
+| Attack | 7 to 8 s |
+| Decay | about equal to the attack |
+| Sustain | slightly reduced |
+| Release | about 8 s |
+| Voice mode | polyphonic, at least two voices, so notes overlap and crossfade |
+| Filter LFO | free-running, 4 bars (8 bars to drift across two notes) |
+| Level | low; felt rather than heard |
+
+**What breaks it:** a short attack, or mono retriggering that cuts the previous note. Either turns the drone into a bassline and the architectural claim collapses. Too much level or too much upper-harmonic content pulls the ear to the bass as an instrument.
+
+### 3.2 Harmonic bed ("harmonic fog")
+
+Width and suspension. Two or three pads doing different jobs: one dark and woolly in the low mids, one wide and glassy above it, one faint dissonant layer for tension. The tutorial builds one pad and notes the count can vary; the job matters, not the count.
+
+| Parameter | Value |
+| --- | --- |
+| Attack | 5 s |
+| Decay | 5 s |
+| Release | about 6 s |
+| Sustain | low |
+| Sources | two wavetables through one filter, plus unison voices |
+| Wavetable LFO | random, bipolar, free-running, 1 to 2 bars |
+| Cutoff LFO | free-running, unipolar, 4 bars |
+| Granular layer | sample pitched up one octave, looped |
+| Effects | poly flanger, then the shared reverb |
+| Harmony | F#m, E, D, E, one chord per 4 bars, voiced by transposing the bass notes up |
+| Bus EQ | dark; lowpass or EQ corner around 2700 Hz |
+
+**What breaks it:** audible chord events. Long attacks and near-zero chord performance let the listener sit inside the harmony instead of being walked through it. A bright pad bus undoes the fog; 2700 Hz is the number that keeps it dark. LFO depth fails both ways: too deep wobbles like a synth patch, too shallow sounds like a frozen sample.
+
+### 3.3 Signal environment (micro detail)
+
+The aliveness: distant chimes, filtered noise, radio-like pings, reverse swells, wind, rain, water, air-system hiss. None of it should be consciously heard; it registers as a world being there.
+
+| Parameter | Value |
+| --- | --- |
+| Source | a bed looped and cropped to remove its tail, or generated noise |
+| Processing | granular scatter with filter movement, bitcrush (4 to 8 bits) |
+| Space | the shared reverb, at a higher send than the pads |
+| EQ | low end removed (150 to 300 Hz), high shelf lifted |
+| Level | very low in the mix |
+
+**What breaks it:** anything identifiable. A chime that can be pointed at is a foreground event and breaks the trance. Unshaped broadband noise reads as noise. Low end left in fights the sub. Absence is the other failure: without this layer the piece sounds sterile, even though nothing in it is loud.
+
+### 3.4 High melodic pad
+
+The emotional layer and the only element that could be called melodic. The sound is deliberately basic: two oscillators, a filter, an LFO, a delay.
+
+| Parameter | Value |
+| --- | --- |
+| Source | sawtooth plus a second wavetable (a compressed sine), both through the filter |
+| Filter | low cutoff, some resonance |
+| Unison | several voices with detune |
+| Attack | 3 s |
+| Decay | 3.5 s |
+| Sustain | low |
+| Release | 4 s |
+| Cutoff LFO | free-running, unsynced, unipolar, 0.075 Hz |
+| Wavetable LFO | random, smoothed, unipolar, free-running, about 0.5 Hz |
+| Effects | multiband compressor, delay, then the shared reverb |
+| Content | sparse notes on a one-bar grid, not a melody |
+
+**What breaks it:** density. A real melodic line, or notes on every bar, turns the piece into a song. Too bright or too loud puts it in front of the fog instead of above and behind it. Too low an octave collides with the pad bed.
+
+### 3.5 Shared space and mix
+
+- One large reverb across every layer, as an insert, so it covers most of the signal.
+- Long pre-delay, gentle high-end roll-off, wide stereo imaging.
+- No stereo wideners and no panning. Width comes from the reverb and the delays, and from placing layers in the frequency spectrum. Everything sits dead centre.
+- Restrained compression and loudness. Nothing competes.
+- Layers fade in and out between sections. Nothing is switched.
+
+---
+
+## 4. Architecture
+
+### 4.1 The score stream
+
+The generator emits a Score: a timestamped event list in bar and beat units, carrying layer id, note or parameter target, duration and velocity, plus a section header when a new section begins. It is plain data, serialisable, and convertible to MIDI later without touching synthesis.
+
+The stream has no end. The live transport consumes events as the generator produces them, and a recorded session captures the same stream, so what is heard and what is captured cannot diverge. Nothing downstream of the score makes a musical decision.
+
+### 4.2 Generator and lookahead
+
+The generator holds a musical horizon of 32 bars, about 107 s at 72 BPM. When the unscheduled remainder drops below 16 bars it tops the stream up in 8-bar blocks. Everything it writes is a function of the seed and the bar index, so bar 400 of a seed is the same music whether it is reached in one sitting or generated on demand.
+
+Two horizons are deliberately separate:
+
+- **Musical horizon, 32 bars.** Owned by the generator. Long enough that sections and fades can be planned rather than improvised.
+- **Scheduling horizon, 1 to 2 s.** Owned by the transport. Long enough to survive a slow frame, short enough that the audio clock stays the authority.
+
+Slow parameter drift is written into the score as parameter events, not randomised at runtime, so a seed reproduces its drift and a long session does not wander somewhere unintended. Section transitions are fades with scheduled durations.
+
+### 4.3 Live transport
+
+One clock: the audio context. A ticker runs at roughly 200 ms, takes every score event inside the scheduling horizon, and hands it to the voice for its layer. Voices are pooled per layer and disposed after release. Bars are the scheduling unit, so a tick can create several voices at once.
+
+Nothing is generated at the moment it is heard except the first bars, which are generated before playback starts.
+
+### 4.4 Reverb engine
+
+One reverb engine for the whole piece, with a per-layer send gain and a per-layer dry gain. That reproduces the tutorial's insert-on-every-layer behaviour, keeps one coherent space, and costs far less than four reverbs.
+
+The primary build is a feedback delay network: 8 to 16 delay lines, Hadamard mixing, a damping lowpass in each loop, delay lengths modulated by a slow LFO, 8 to 12 s decay, 40 to 90 ms pre-delay. Convolution with a generated impulse stays available behind the same interface for cases where the tail matters more than the CPU: a 10 s impulse at 48 kHz is 480,000 taps, and the previous render of this style took 105 s for 120 s of audio. The FDN is cheaper and can be modulated, which convolution cannot.
+
+This is the weakest match in the build and the element to audition first. An FDN has its own density signature; it will land in the family, not identical.
+
+Width comes from the engine, not the voices: decorrelated left and right, from asymmetric delay lengths or a separate impulse per channel. A test asserts that no panner or stereo widener node exists anywhere in the graph.
+
+### 4.5 Determinism and the seed
+
+One seeded PRNG (mulberry32) threaded through every random decision: note placement, LFO phase offsets, grain positions, bed modulation, drift amounts. The seed is a short string, shown on the page and accepted in the same field.
+
+The score is a pure function of the seed and the bar index, so the same seed always produces the same music. Identical audio additionally requires the same app version and browser build, because Web Audio's own noise sources and Tone's internal randomness cannot be seeded. The mitigation is to use no built-in noise for anything audible: beds come from seeded buffers, the impulse from the seeded PRNG, grain positions from the PRNG. Recorded metadata names the seed, the app version and the browser build.
+
+### 4.6 Modules
+
+| Module | Owns | Does not own |
+| --- | --- | --- |
+| `style/` | every constant in section 3 as versioned data: layer parameters and ranges, chord sets, mix values, seed policy | synthesis, scheduling |
+| `random/` | the seeded PRNG and its derivation from the seed string | musical decisions |
+| `generator/` | progression, voicing, note placement and density per layer, section plan, drift targets, the lookahead and refill logic | how anything sounds |
+| `score/` | the event and section types, the stream buffer, serialisation | audio |
+| `voices/` | one factory per layer (`subBass`, `padBed`, `signalEnv`, `leadPad`), each returning an input, an output and a dispose | timing, harmony |
+| `master/` | sum bus, the pad bus EQ at 2700 Hz, the reverb engine with per-layer send and dry gains, limiter, level meter | per-voice detail |
+| `transport/` | the ticker, the scheduling horizon, voice pool and disposal against the audio clock | synthesis, musical decisions |
+| `session/` | seed handling, start and stop, recording capture, metadata | anything audible |
+| `ui/` | Generate, the seed field, a level meter. Nothing else | anything audible |
+
+Data flow: `seed + bar index -> generator -> score stream -> transport -> voices -> master bus and reverb -> output`, with `session/` capturing the same stream.
+
+---
+
+## 5. Milestones
+
+Smallest first. Each one ends in something that can be heard and judged, and each is merged by the repository owner before the next begins.
+
+| Milestone | Deliverable | Pass condition |
+| --- | --- | --- |
+| **M1** | The harmonic bed alone: one pad with the tutorial's envelopes and LFOs, the reverb engine, the 2700 Hz bus corner, and a generator that writes one section that is not a loop. Generate button, seed on screen. No bass, no detail layer, no lead. | Ten minutes of listening with no repeated cycle and no audible seam at a refill; two different seeds sound clearly different; the same seed reproduces the same progression and drift; the page can be left playing. The judgement call: the pad and reverb on their own are worth leaving on. If they are not, nothing downstream fixes it. |
+| **M2** | Sub bass layer: two overlapping voices, F#1, E1, D1, E1, 7 to 8 s attack, 8 s release, free-running filter LFO. | The bass is felt rather than heard, no pumping or gap at note changes, no level fight with the pad bus. |
+| **M3** | Signal environment: a generated bed through granular scatter, bitcrush, high shelf and low cut, at a level just under conscious attention. | Muting the layer makes the piece sound dead, and nothing inside it can be identified. |
+| **M4** | Lead pad: saw plus compressed sine, the 0.075 Hz and 0.5 Hz LFOs, delay, sparse notes on a one-bar grid. | It adds weight above the fog without becoming a melody, and no single note is foregrounded. |
+| **M5** | Long-session behaviour: drift across tens of minutes, layer entries and exits as scheduled fades, and a stable graph for hours. | A 45-minute session with no seam, no cumulative level change, flat memory and CPU, and the same seed still reproducing the same stream. |
+| **M6** | Recording: capture the live stream to a file, with seed, app version and browser build in the metadata. | The file plays back as the session sounded, the metadata identifies the seed, and the same seed recorded again produces the same music. |
+
+Style presets as data, MIDI export and batch generation are deliberately outside this table. They are reconsidered once M6 is merged.
+
+---
+
+## 6. Project policy
+
+- **Plan before code.** This README is the plan. A milestone starts only after the plan for it is merged, and the plan is amended by pull request rather than in passing.
+- **Every change goes through a pull request.** Repository creation, this plan and the housekeeping files are the initial setup on `main`. Everything after that is proposed on a branch and merged by the repository owner. Agents never merge, never push to `main`, and never approve their own work.
+- **No new dependency without the owner's approval.** A dependency change is its own pull request containing the section 2 table row: package, scope, why it is needed, and the alternative.
+- **Clean build and type check before anything is reported.** `vite build` and `tsc --noEmit` pass, with the output included in the pull request. Anything visual is reported with a screenshot of the running page, not a description.
+
+---
+
+## 7. Open questions
+
+Each of these changes what gets built, not only how it is configured.
+
+1. **Reproduction target.** Must a seed reproduce the same sound on the same browser build only, or on any machine and browser? Cross-machine reproduction constrains the grain scheduler and the reverb to arithmetic that is identical everywhere, and it changes M1's determinism test.
+2. **Style scope.** Is every seed in F sharp minor with the F#m, E, D, E progression, or does a seed draw its own key and scale? The second makes the harmony parameterised from M1 instead of hard-coded.
+3. **Sound material.** Generated beds only, or a drop-in folder for the owner's own recordings? This decides the licensing surface and whether M3 has a file input.
+4. **Large-scale events.** The low bass drop that recurs roughly every 64 bars in the reference material: present in the first build, or left out? It changes the section planner in M5.
+5. **Recording format.** A lossless capture of the live graph, or a deterministic offline render of the seed that can be regenerated later? The first is simpler and captures exactly what was heard; the second is reproducible on another machine.
+6. **Deployment.** A static site published from the repository, or a local build only? It changes the build configuration and whether a session can be opened by anyone else.
+7. **Licence.** Undecided, and there is no licence file in the repository, so default copyright applies. A public repository without a licence is not open source.
