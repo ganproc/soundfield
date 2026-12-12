@@ -201,7 +201,7 @@ Style presets as data, MIDI export and batch generation are deliberately outside
 ## 6. Project policy
 
 - **Plan before code.** This README is the plan. A milestone starts only after the plan for it is merged, and the plan is amended by pull request rather than in passing.
-- **Every change goes through a pull request.** The initial commit is repository creation; everything after it is proposed on a branch and merged by the repository owner. Agents never merge, never push to `main`, and never approve their own work.
+- **Every change goes through a pull request.** Repository creation, this plan and the housekeeping files are the initial setup on `main`. Everything after that is proposed on a branch and merged by the repository owner. Agents never merge, never push to `main`, and never approve their own work.
 - **No new dependency without the owner's approval.** A dependency change is its own pull request containing the section 2 table row: package, scope, why it is needed, and the alternative.
 - **Clean build and type check before anything is reported.** `vite build` and `tsc --noEmit` pass, with the output included in the pull request. Anything visual is reported with a screenshot of the running page, not a description.
 
