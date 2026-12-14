@@ -9,5 +9,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["src/generator.ts", "src/score.ts", "src/random.ts", "src/style.ts", "src/padMath.ts"]
+  "include": ["src/generator.ts", "src/score.ts", "src/random.ts", "src/style.ts", "src/padMath.ts", "src/transients.ts", "src/levelMath.ts"]
 }
