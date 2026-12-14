@@ -47,8 +47,37 @@ export const PAD = {
   flanger: { delayMs: 4.2, depthMs: 1.6, rateHz: 0.07, feedback: 0.45, wet: 0.35 },
 };
 
+// Sub bass drone: the drawn chord's root in octave 1, one note per four bars,
+// attack 7.5 s, decay 7.5 s, sustain 0.68, release 8 s. A new note starts before
+// the previous one has released, so note changes crossfade and never pump.
+// Movement is a free-running cutoff LFO of four to eight bars and a few cents of
+// pitch drift; the register and the envelope are what keep it architectural.
+export const BASS = {
+  registerMin: 24, // MIDI C1, 32.7 Hz
+  registerMax: 35, // MIDI B1, 61.7 Hz
+  attack: 7.5,
+  decay: 7.5,
+  sustain: 0.68,
+  release: 8,
+  cutoffHz: [90, 140] as const,
+  cutoffDepthHz: [40, 85] as const,
+  filterQ: 0.8,
+  cutoffLfoBars: [4, 8] as const,
+  triangleMix: 0.18,
+  drive: 2.4,
+  bloomStartCents: -7,
+  bloomEndCents: 1,
+  driftCents: 4,
+  driftBars: [4, 8] as const,
+  level: 0.045,
+  maxVoices: 4,
+  velocity: [0.85, 1] as const,
+};
+
 // One large reverb across every layer, used as an insert: a per-layer send and
-// a per-layer dry gain into one shared engine (README 4.4).
+// a per-layer dry gain into one shared engine (README 4.4). The bass is mostly
+// dry and sends less than the pad, so the low end does not mud the shared space.
+
 export const REVERB = {
   linesMs: [29.7, 37.1, 41.1, 43.7, 47.3, 53.9, 59.3, 67.1] as const,
   decaySeconds: [8, 12] as const,
@@ -59,10 +88,17 @@ export const REVERB = {
   lengthJitter: 0.05,
   send: 0.62,
   dry: 0.55,
+  bassSend: 0.26,
+  bassDry: 0.9,
   wetTrim: 0.75,
 };
 
+// The level pass (M2). M1 played at about -34 LUFS integrated, which is too
+// quiet to judge, so one static makeup gain at the master bus brings the mix to
+// roughly -17 LUFS and a limiter at -1 dBTP catches the occasional peak. It is
+// gain staging and peak control, not compression: nothing is squashing the
+// dynamics, and the per-layer levels above are unchanged.
 export const MIX = {
-  master: 0.85,
-  limiterThresholdDb: -2,
+  masterDb: 14,
+  limiterThresholdDb: -1,
 };

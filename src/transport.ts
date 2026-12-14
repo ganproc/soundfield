@@ -5,6 +5,7 @@
 
 import * as Tone from 'tone';
 import { BAR_SECONDS, SCHEDULING_HORIZON_SECONDS, TICK_MS } from './style.js';
+import type { BassLayer } from './bass.js';
 import type { Generator } from './generator.js';
 import type { PadLayer } from './pad.js';
 import type { ScoreEvent } from './score.js';
@@ -14,17 +15,25 @@ export interface TransportStatus {
   readonly barsGenerated: number;
   readonly dispatched: number;
   readonly voices: number;
+  readonly bassVoices: number;
 }
 
 export class LiveTransport {
   private timer: ReturnType<typeof setInterval> | null = null;
   private startTime = 0;
   private next = 0;
-  private status: TransportStatus = { bar: 0, barsGenerated: 0, dispatched: 0, voices: 0 };
+  private status: TransportStatus = {
+    bar: 0,
+    barsGenerated: 0,
+    dispatched: 0,
+    voices: 0,
+    bassVoices: 0,
+  };
 
   constructor(
     private readonly generator: Generator,
     private readonly pad: PadLayer,
+    private readonly bass: BassLayer,
     private readonly onStatus?: (status: TransportStatus) => void,
   ) {}
 
@@ -72,7 +81,8 @@ export class LiveTransport {
       bar,
       barsGenerated: this.generator.barsGenerated,
       dispatched: this.next,
-      voices: this.pad.activeVoices(),
+      voices: this.pad.activeVoices() + this.bass.activeVoices(),
+      bassVoices: this.bass.activeVoices(),
     };
     this.onStatus?.(this.status);
   }
@@ -80,7 +90,9 @@ export class LiveTransport {
   private apply(event: ScoreEvent, when: number): void {
     switch (event.kind) {
       case 'note':
-        this.pad.trigger(event, when);
+        // Both layers ride one stream; the layer id picks the voice.
+        if (event.layer === 'bass') this.bass.trigger(event, when);
+        else this.pad.trigger(event, when);
         break;
       case 'param':
         if (event.target === 'brightness') this.pad.setBrightness(event.value, event.ramp, when);
