@@ -8,6 +8,7 @@
 
 import * as Tone from 'tone';
 import { BAR_SECONDS, BASS } from './style.js';
+import { cutoffSweepHz } from './padMath.js';
 import { mulberry32, randomRange } from './random.js';
 import type { NoteEvent } from './score.js';
 
@@ -83,10 +84,15 @@ export function createBassLayer(destination: Tone.InputNode): BassLayer {
     // attack, then drifts on a free-running LFO of four to eight bars. Small
     // enough that it is never heard as a pitch event, large enough that the
     // drone does not sit still.
-    for (const oscillator of [sine, triangle]) {
-      oscillator.detune.setValueAtTime(BASS.bloomStartCents, when);
-      oscillator.detune.linearRampToValueAtTime(BASS.bloomEndCents, when + BASS.attack);
-    }
+    //
+    // The bloom and the drift are summed into one detune signal before it reaches
+    // the oscillators, because a signal connected to a param replaces the param's
+    // scheduled values rather than adding to them (see cutoffSweepHz in
+    // padMath.ts). Connecting the drift LFO straight to detune would cancel the
+    // bloom ramp and leave the note drifting around zero.
+    const bloom = keep(new Tone.Signal(BASS.bloomStartCents));
+    bloom.setValueAtTime(BASS.bloomStartCents, when);
+    bloom.linearRampToValueAtTime(BASS.bloomEndCents, when + BASS.attack);
     const driftBars = randomRange(rng, BASS.driftBars[0], BASS.driftBars[1]);
     const drift = keep(
       new Tone.LFO({
@@ -96,22 +102,28 @@ export function createBassLayer(destination: Tone.InputNode): BassLayer {
         phase: rng() * 360,
       }).start(when),
     );
-    drift.connect(sine.detune);
-    drift.connect(triangle.detune);
+    const detune = keep(new Tone.Add(0));
+    bloom.connect(detune);
+    drift.connect(detune.addend);
+    detune.connect(sine.detune);
+    detune.connect(triangle.detune);
 
-    // The cutoff LFO adds to a base cutoff rather than supplying it: a biquad at
-    // 0 Hz is a marginally stable integrator and it runs away (README 4.7).
+    // The cutoff LFO carries the whole cutoff, base included, for the reason the
+    // pad's does: a signal connected to the frequency param replaces the param's
+    // value, so an LFO carrying only the depth would sweep this filter from 0 Hz
+    // and the drone would vanish at the bottom of every sweep.
     const baseCutoff = randomRange(rng, BASS.cutoffHz[0], BASS.cutoffHz[1]);
     const depth = randomRange(rng, BASS.cutoffDepthHz[0], BASS.cutoffDepthHz[1]);
+    const cutoff = cutoffSweepHz(baseCutoff, depth);
     const filter = keep(
-      new Tone.Filter({ type: 'lowpass', frequency: baseCutoff, Q: BASS.filterQ, rolloff: -24 }),
+      new Tone.Filter({ type: 'lowpass', frequency: cutoff.min, Q: BASS.filterQ, rolloff: -24 }),
     );
     const cutoffBars = randomRange(rng, BASS.cutoffLfoBars[0], BASS.cutoffLfoBars[1]);
     const cutoffLfo = keep(
       new Tone.LFO({
         frequency: 1 / (cutoffBars * BAR_SECONDS),
-        min: 0,
-        max: depth,
+        min: cutoff.min,
+        max: cutoff.max,
         phase: rng() * 360,
       }).start(when),
     );

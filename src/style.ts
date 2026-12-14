@@ -99,6 +99,6 @@ export const REVERB = {
 // gain staging and peak control, not compression: nothing is squashing the
 // dynamics, and the per-layer levels above are unchanged.
 export const MIX = {
-  masterDb: 14,
-  limiterThresholdDb: -1,
+  masterDb: 9,
+  limiterThresholdDb: -2.5,
 };
