@@ -98,7 +98,15 @@ export const REVERB = {
 // roughly -17 LUFS and a limiter at -1 dBTP catches the occasional peak. It is
 // gain staging and peak control, not compression: nothing is squashing the
 // dynamics, and the per-layer levels above are unchanged.
+// The level pass lives here: one static makeup gain, and one ceiling at the end
+// of the chain. The ceiling is a shaper rather than a compressor because a Web
+// Audio compressor's curve is normalised to pass 0 dBFS at 0 dBFS, so it cannot
+// hold a peak under full scale; see src/levelMath.ts. Measured on the 90 s render
+// of seed kh7m2pqa, the loudest moment is sustained for about 60 ms either side,
+// so what the ceiling removes is a decibel or so of one section's level, not a
+// transient.
 export const MIX = {
-  masterDb: 9,
-  limiterThresholdDb: -2.5,
+  masterDb: 10.9,
+  ceilingDb: -1,
+  ceilingKnee: 0.75,
 };

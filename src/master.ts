@@ -16,6 +16,7 @@
 import * as Tone from 'tone';
 import { MIX, PAD, REVERB } from './style.js';
 import { randomRange, rngFor } from './random.js';
+import { ceilingAmplitude, ceilingCurve } from './levelMath.js';
 
 export interface Master {
   readonly padInput: Tone.Gain;
@@ -153,7 +154,10 @@ export function createMaster(seed: string): Master {
   // The level pass: one static makeup gain here, then peak control at the end of
   // the chain. Nothing else in the mix changes.
   const masterGain = new Tone.Gain(10 ** (MIX.masterDb / 20));
-  const limiter = new Tone.Limiter(MIX.limiterThresholdDb);
+  // The ceiling: identity below the knee, tanh to just under MIX.ceilingDb above
+  // it. See src/levelMath.ts for why this is a shaper and not a compressor.
+  const ceilingShape = { ceiling: ceilingAmplitude(MIX.ceilingDb), knee: MIX.ceilingKnee };
+  const ceiling = new Tone.WaveShaper(ceilingCurve(ceilingShape));
   const analyser = raw.createAnalyser();
   analyser.fftSize = 2048;
   analyser.smoothingTimeConstant = 0.3;
@@ -174,8 +178,8 @@ export function createMaster(seed: string): Master {
   merge.connect(wetTrim.input);
   wetTrim.connect(sum);
   sum.connect(masterGain);
-  masterGain.connect(limiter);
-  limiter.connect(analyser);
+  masterGain.connect(ceiling);
+  ceiling.connect(analyser);
   analyser.connect(raw.destination);
 
   return {
@@ -199,7 +203,7 @@ export function createMaster(seed: string): Master {
     dispose(): void {
       analyser.disconnect();
       fdn.dispose();
-      limiter.dispose();
+      ceiling.dispose();
       masterGain.dispose();
       sum.dispose();
       wetTrim.dispose();
