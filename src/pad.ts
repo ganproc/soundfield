@@ -7,6 +7,7 @@
 import * as Tone from 'tone';
 import { BAR_SECONDS, PAD } from './style.js';
 import { mulberry32, randomRange } from './random.js';
+import { buildCrossfadeCurves, cutoffSweepHz, flangerDelaySweep } from './padMath.js';
 import type { NoteEvent } from './score.js';
 
 export interface PadLayer {
@@ -38,8 +39,10 @@ function createFlanger(): Flanger {
   const wet = new Tone.Gain(PAD.flanger.wet);
   const delay = new Tone.Delay(PAD.flanger.delayMs / 1000, 0.05);
   const feedback = new Tone.Gain(PAD.flanger.feedback);
-  const depth = PAD.flanger.depthMs / 1000;
-  const lfo = new Tone.LFO({ frequency: PAD.flanger.rateHz, min: -depth, max: depth }).start();
+  // The delay LFO carries the whole delay time, not just its movement: a signal
+  // connected to the delay param replaces its value rather than adding to it.
+  const sweep = flangerDelaySweep(PAD.flanger.delayMs / 1000, PAD.flanger.depthMs / 1000);
+  const lfo = new Tone.LFO({ frequency: PAD.flanger.rateHz, min: sweep.min, max: sweep.max }).start();
 
   input.connect(dry);
   dry.connect(output);
@@ -104,7 +107,10 @@ export function createPadLayer(destination: Tone.InputNode): PadLayer {
     const frequency = Tone.Frequency(event.pitch, 'midi').toFrequency();
 
     // Two wavetables, three unison voices each, crossfaded by the position LFO.
-    const wavetableGains = [keep(new Tone.Gain(0)), keep(new Tone.Gain(1))];
+    // Both gains start at zero and are driven entirely by the shaped position
+    // signal, so nothing here can drift with a param value that is not meant to
+    // be there.
+    const wavetableGains = [keep(new Tone.Gain(0)), keep(new Tone.Gain(0))];
     const partialSets: readonly (readonly number[])[] = [PAD.partialsDark, PAD.partialsGlassy];
     for (let w = 0; w < partialSets.length; w++) {
       for (let u = 0; u < PAD.unison; u++) {
@@ -129,23 +135,34 @@ export function createPadLayer(destination: Tone.InputNode): PadLayer {
     );
     lfoOne.connect(position);
     lfoTwo.connect(position);
-    position.connect(wavetableGains[0].gain);
-    const invert = keep(new Tone.Gain(-1));
-    position.connect(invert);
-    invert.connect(wavetableGains[1].gain);
+    // Equal-power crossfade: each gain is its own shaped copy of the position,
+    // cos(p*pi/2) for the dark table and sin(p*pi/2) for the glassy one, so the
+    // summed power stays constant as the position moves. The previous wiring
+    // drove the second gain from an inverted copy of the same signal, which
+    // makes the two tables sum against each other instead of crossfading.
+    const curves = buildCrossfadeCurves();
+    const darkCurve = keep(new Tone.WaveShaper(curves.dark));
+    const glassyCurve = keep(new Tone.WaveShaper(curves.glassy));
+    position.connect(darkCurve);
+    position.connect(glassyCurve);
+    darkCurve.connect(wavetableGains[0].gain);
+    glassyCurve.connect(wavetableGains[1].gain);
 
     // One filter per voice, its cutoff swept by a free-running unipolar LFO at
-    // four bars, exactly the tutorial's pad filter movement. The LFO adds to
-    // the filter's own cutoff rather than supplying it: a biquad parked at 0 Hz
-    // is a marginally stable integrator, and it will run away.
+    // four bars, exactly the tutorial's pad filter movement. The LFO carries
+    // the whole cutoff, base included, because a signal connected to the
+    // frequency param replaces the param's own value rather than adding to it:
+    // an offset-only LFO swept the filter from 0 Hz and the voice vanished at
+    // the bottom of every sweep. See cutoffSweepHz in padMath.ts.
     const baseCutoff = randomRange(rng, PAD.cutoffHz[0], PAD.cutoffHz[1]);
     const depth = randomRange(rng, PAD.cutoffDepthHz[0], PAD.cutoffDepthHz[1]);
-    const filter = keep(new Tone.Filter({ type: 'lowpass', frequency: baseCutoff, Q: PAD.filterQ, rolloff: -24 }));
+    const cutoff = cutoffSweepHz(baseCutoff, depth);
+    const filter = keep(new Tone.Filter({ type: 'lowpass', frequency: cutoff.min, Q: PAD.filterQ, rolloff: -24 }));
     const cutoffLfo = keep(
       new Tone.LFO({
         frequency: 1 / (PAD.cutoffLfoBars * BAR_SECONDS),
-        min: 0,
-        max: depth,
+        min: cutoff.min,
+        max: cutoff.max,
         phase: rng() * 360,
       }).start(when),
     );
