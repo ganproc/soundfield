@@ -2,7 +2,7 @@
 // makes a musical decision, and it serialises, so what is heard can be
 // compared event for event against what a seed generates.
 
-export type LayerId = 'pad';
+export type LayerId = 'pad' | 'bass';
 
 export interface NoteEvent {
   readonly kind: 'note';

@@ -6,13 +6,14 @@
 import {
   BAR_SECONDS,
   BARS_PER_CHORD,
+  BASS,
   CHORDS_PER_CYCLE,
   MUSICAL_HORIZON_BARS,
   PAD,
   REFILL_BLOCK_BARS,
   SECTION_BARS,
 } from './style.js';
-import { mulberry32, rngFor, type Rng } from './random.js';
+import { mulberry32, randomRange, rngFor, type Rng } from './random.js';
 import type { NoteEvent, ParamEvent, ScoreEvent, ScoreSnapshot, SectionEvent } from './score.js';
 
 export type ModeName = 'aeolian' | 'dorian' | 'phrygian';
@@ -287,6 +288,25 @@ export class Generator {
       };
       this.buffer.push(note);
     }
+
+    // The sub bass rides the same stream as its own layer: one note per four
+    // bars, the same chord's root placed in octave 1, so the two layers are
+    // harmonically locked by construction. It draws from its own stream, so
+    // adding this layer leaves the pad's music for a seed exactly as M1 wrote it.
+    const bassRng = rngFor(this.seed, 'bass', bar);
+    const rootPitchClass = ((this.piece.tonic + scaleOffset(this.piece.steps, degree)) % 12 + 12) % 12;
+    const bass: NoteEvent = {
+      kind: 'note',
+      time,
+      bar,
+      beat: 0,
+      layer: 'bass',
+      pitch: BASS.registerMin + rootPitchClass,
+      duration,
+      velocity: round(randomRange(bassRng, BASS.velocity[0], BASS.velocity[1]), 3),
+      variant: Math.floor(bassRng() * 0xffffffff) >>> 0,
+    };
+    this.buffer.push(bass);
   }
 }
 

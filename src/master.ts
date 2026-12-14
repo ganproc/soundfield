@@ -19,6 +19,7 @@ import { randomRange, rngFor } from './random.js';
 
 export interface Master {
   readonly padInput: Tone.Gain;
+  readonly bassInput: Tone.Gain;
   rms(): number;
   peak(): number;
   setSend(value: number): void;
@@ -139,12 +140,19 @@ export function createMaster(seed: string): Master {
   const busEq = new Tone.Filter({ type: 'lowpass', frequency: PAD.busLowpassHz, Q: 0.4, rolloff: -12 });
   const dryGain = new Tone.Gain(REVERB.dry);
   const sendGain = new Tone.Gain(REVERB.send);
+  // The bass takes the same shared reverb as an insert, mostly dry and with a
+  // smaller send, so its low end does not muddy the space the pads sit in.
+  const bassInput = new Tone.Gain(1);
+  const bassDry = new Tone.Gain(REVERB.bassDry);
+  const bassSend = new Tone.Gain(REVERB.bassSend);
   const preDelay = new Tone.Delay(preDelaySeconds, 0.3);
   const fdn = createFdn(seed, raw);
   const merge = raw.createChannelMerger(2);
   const wetTrim = new Tone.Gain(REVERB.wetTrim);
   const sum = new Tone.Gain(1);
-  const masterGain = new Tone.Gain(MIX.master);
+  // The level pass: one static makeup gain here, then peak control at the end of
+  // the chain. Nothing else in the mix changes.
+  const masterGain = new Tone.Gain(10 ** (MIX.masterDb / 20));
   const limiter = new Tone.Limiter(MIX.limiterThresholdDb);
   const analyser = raw.createAnalyser();
   analyser.fftSize = 2048;
@@ -156,6 +164,10 @@ export function createMaster(seed: string): Master {
   dryGain.connect(sum);
   busEq.connect(sendGain);
   sendGain.connect(preDelay);
+  bassInput.connect(bassDry);
+  bassDry.connect(sum);
+  bassInput.connect(bassSend);
+  bassSend.connect(preDelay);
   preDelay.connect(fdn.input);
   fdn.outL.connect(merge, 0, 0);
   fdn.outR.connect(merge, 0, 1);
@@ -168,6 +180,7 @@ export function createMaster(seed: string): Master {
 
   return {
     padInput,
+    bassInput,
     rms(): number {
       analyser.getFloatTimeDomainData(samples);
       let energy = 0;
@@ -196,6 +209,9 @@ export function createMaster(seed: string): Master {
       dryGain.dispose();
       busEq.dispose();
       padInput.dispose();
+      bassSend.dispose();
+      bassDry.dispose();
+      bassInput.dispose();
     },
   };
 }

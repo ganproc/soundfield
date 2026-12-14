@@ -3,9 +3,21 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { Generator, derivePiece, progressionForCycle, voiceChord } from '../dist-test/generator.js';
+import {
+  Generator,
+  chordDegreeForBar,
+  derivePiece,
+  progressionForCycle,
+  voiceChord,
+} from '../dist-test/generator.js';
 import { serializeScore } from '../dist-test/score.js';
-import { BAR_SECONDS, BARS_PER_CHORD, SECTION_BARS, MUSICAL_HORIZON_BARS } from '../dist-test/style.js';
+import {
+  BAR_SECONDS,
+  BARS_PER_CHORD,
+  BASS,
+  SECTION_BARS,
+  MUSICAL_HORIZON_BARS,
+} from '../dist-test/style.js';
 import { rngFor } from '../dist-test/random.js';
 
 const SEED_A = 'k7m2qp9x';
@@ -81,7 +93,7 @@ test('every pitch stays in the key', () => {
 test('chords change once every four bars and nothing else is played', () => {
   const generator = new Generator(SEED_A);
   generator.fillTo(120);
-  const notes = generator.events.filter((event) => event.kind === 'note');
+  const notes = generator.events.filter((event) => event.kind === 'note' && event.layer === 'pad');
   assert.ok(notes.length > 0);
   for (const note of notes) {
     assert.equal(note.bar % BARS_PER_CHORD, 0);
@@ -148,5 +160,86 @@ test('no panner, no built-in noise, no Math.random anywhere in the source', () =
     assert.ok(!/StereoPanner|PannerNode|new\s+Tone\.Panner|\.pan\s*=/.test(source), `${file} widens or pans`);
     assert.ok(!/Tone\.Noise/.test(source), `${file} uses a noise node`);
     assert.ok(!/Math\.random/.test(source), `${file} uses Math.random`);
+  }
+});
+
+test('the bass plays exactly one note per four bars, on the chord changes', () => {
+  const generator = new Generator(SEED_A);
+  generator.fillTo(120);
+  const bass = generator.events.filter((event) => event.kind === 'note' && event.layer === 'bass');
+  assert.equal(bass.length, 30);
+  assert.deepEqual(
+    bass.map((note) => note.bar),
+    Array.from({ length: 30 }, (_, i) => i * BARS_PER_CHORD),
+  );
+  for (const note of bass) {
+    assert.equal(note.time, note.bar * BAR_SECONDS);
+    assert.equal(note.duration, BARS_PER_CHORD * BAR_SECONDS);
+    assert.equal(note.beat, 0);
+    assert.ok(note.velocity > 0 && note.velocity <= 1);
+    assert.ok(Number.isInteger(note.variant));
+  }
+});
+
+test('every bass note is in the key and inside the bass register', () => {
+  const generator = new Generator(SEED_A);
+  generator.fillTo(240);
+  const piece = generator.piece;
+  const scale = new Set(piece.steps.map((step) => (piece.tonic + step) % 12));
+  const bass = generator.events.filter((event) => event.kind === 'note' && event.layer === 'bass');
+  assert.ok(bass.length > 0);
+  for (const note of bass) {
+    assert.ok(scale.has(note.pitch % 12), `bass pitch ${note.pitch} is outside the key`);
+    assert.ok(
+      note.pitch >= BASS.registerMin && note.pitch <= BASS.registerMax,
+      `bass pitch ${note.pitch} left the register`,
+    );
+  }
+});
+
+test('the bass root is the root of the chord the pad is playing', () => {
+  const generator = new Generator(SEED_A);
+  generator.fillTo(160);
+  const piece = generator.piece;
+  const notes = generator.events.filter((event) => event.kind === 'note');
+  const bass = notes.filter((note) => note.layer === 'bass');
+  assert.ok(bass.length > 0);
+  for (const note of bass) {
+    const degree = chordDegreeForBar(piece, note.bar);
+    const rootPitchClass = (piece.tonic + piece.steps[degree % 7]) % 12;
+    assert.equal(note.pitch % 12, rootPitchClass, `bar ${note.bar}: bass is not the chord root`);
+    const pad = notes
+      .filter((other) => other.layer === 'pad' && other.bar === note.bar)
+      .map((other) => other.pitch % 12);
+    assert.ok(pad.includes(rootPitchClass), `bar ${note.bar}: the pad does not play that root`);
+  }
+});
+
+test('the same seed re-renders identical bass events', () => {
+  const bassOf = (seed) => {
+    const generator = new Generator(seed);
+    generator.fillTo(200);
+    return serializeScore({
+      seed,
+      bars: 0,
+      events: generator.events.filter((event) => event.kind === 'note' && event.layer === 'bass'),
+    });
+  };
+  assert.equal(bassOf(SEED_A), bassOf(SEED_A));
+  assert.notEqual(bassOf(SEED_A), bassOf(SEED_B));
+});
+
+test('the bass draws from its own stream and leaves the pad exactly as it was', () => {
+  const generator = new Generator(SEED_A);
+  generator.fillTo(64);
+  const piece = derivePiece(SEED_A);
+  for (let bar = 0; bar < 64; bar += BARS_PER_CHORD) {
+    const degree = chordDegreeForBar(piece, bar);
+    const expected = voiceChord(piece, degree, rngFor(SEED_A, 'chord', bar)).sort((a, b) => a - b);
+    const actual = generator.events
+      .filter((event) => event.kind === 'note' && event.layer === 'pad' && event.bar === bar)
+      .map((event) => event.pitch)
+      .sort((a, b) => a - b);
+    assert.deepEqual(actual, expected, `bar ${bar}: the pad changed when the bass was added`);
   }
 });

@@ -3,6 +3,7 @@
 
 import * as Tone from 'tone';
 import { Generator } from './generator.js';
+import { createBassLayer, type BassLayer } from './bass.js';
 import { createMaster, type Master } from './master.js';
 import { createPadLayer, type PadLayer } from './pad.js';
 import { LiveTransport, type TransportStatus } from './transport.js';
@@ -15,15 +16,23 @@ export interface SessionStatus {
   readonly barsGenerated: number;
   readonly dispatched: number;
   readonly voices: number;
+  readonly bassVoices: number;
   readonly rms: number;
   readonly peak: number;
 }
 
-const IDLE: TransportStatus = { bar: 0, barsGenerated: 0, dispatched: 0, voices: 0 };
+const IDLE: TransportStatus = {
+  bar: 0,
+  barsGenerated: 0,
+  dispatched: 0,
+  voices: 0,
+  bassVoices: 0,
+};
 
 export class Session {
   private master: Master | null = null;
   private pad: PadLayer | null = null;
+  private bass: BassLayer | null = null;
   private generator: Generator | null = null;
   private transport: LiveTransport | null = null;
   private currentSeed: string | null = null;
@@ -45,8 +54,9 @@ export class Session {
     this.currentSeed = seed;
     this.master = createMaster(seed);
     this.pad = createPadLayer(this.master.padInput);
+    this.bass = createBassLayer(this.master.bassInput);
     this.generator = new Generator(seed);
-    this.transport = new LiveTransport(this.generator, this.pad, (status) => {
+    this.transport = new LiveTransport(this.generator, this.pad, this.bass, (status) => {
       this.transportStatus = status;
     });
     this.transport.start();
@@ -59,6 +69,9 @@ export class Session {
     this.pad?.stop();
     this.pad?.dispose();
     this.pad = null;
+    this.bass?.stop();
+    this.bass?.dispose();
+    this.bass = null;
     this.master?.dispose();
     this.master = null;
     this.generator = null;
